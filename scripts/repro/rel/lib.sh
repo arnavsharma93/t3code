@@ -75,7 +75,13 @@ pair_now() {
   enc="$(python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$url")"
   xcrun simctl openurl "$UDID" "t3code://connections/new?pairingUrl=${enc}&autoConnect=1"
   # iOS asks "Open in T3 Code?" for a custom scheme.
-  tap_label "Open" 15 || true
+  sleep 3
+  axe tap --label Open --element-type Button --wait-timeout 15 --udid "$UDID" >/dev/null 2>&1 \
+    || axe tap --label Open --wait-timeout 5 --udid "$UDID" >/dev/null 2>&1 \
+    || axe tap -x 293 -y 513 --udid "$UDID" >/dev/null 2>&1 || true
+  sleep 2
+  has_text "Open in" && axe tap -x 293 -y 513 --udid "$UDID" >/dev/null 2>&1
+  return 0
 }
 
 # Removes pairing tokens from every text file that gets uploaded.
