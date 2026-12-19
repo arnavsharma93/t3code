@@ -33,22 +33,48 @@ jobs:
           sw_vers; xcodebuild -version; sysctl -n hw.ncpu hw.memsize; df -h / | tail -1
           xcrun simctl list runtimes | tail -5
 
-      - name: Quiet the runner
+      - name: Build the Release app (JavaScript embedded, no Metro, no dev launcher)
+        id: native
+        if: steps.setup.outputs.cache-hit != 'true'
+        timeout-minutes: 75
+        env:
+          NODE_ENV: production
+          APP_VARIANT: production
+          EXPO_NO_GIT_STATUS: "1"
+          CI: "1"
+          T3CODE_MOBILE_UPDATES_ENABLED: "0"
+          MOBILE_VERSION_POLICY: appVersion
+          EXPO_PUBLIC_T3_BEHAVIOR_PROBE: "1"
         run: |
-          sudo mdutil -a -i off || true
-          uptime
+          mkdir -p repro-out
+          cd apps/mobile
+          npx expo prebuild --clean --platform ios >../../repro-out/prebuild.log 2>&1 || { tail -30 ../../repro-out/prebuild.log; exit 1; }
+          rc=0
+          xcodebuild -workspace ios/T3Code.xcworkspace -scheme T3Code -configuration Release -sdk iphonesimulator \
+            -derivedDataPath .repro/dd -quiet ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build >../../repro-out/xcodebuild.log 2>&1 || rc=$?
+          tail -40 ../../repro-out/xcodebuild.log
+          echo "xcodebuild exit=$rc"
+          test "$rc" -eq 0
 
-      - name: Run before and after
-        timeout-minutes: 80
-        run: bash scripts/repro/ios-scripted.sh
-
-      - name: Save native build cache
-        if: always() && steps.setup.outputs.cache-hit != 'true'
-        continue-on-error: true
+      - name: Save the Release app in the cache
+        if: steps.setup.outputs.cache-hit != 'true' && steps.native.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: apps/mobile/.showcase/ios-derived-data/Build/Products/Debug-iphonesimulator/T3Code.app
-          key: ios-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', 'apps/mobile/app.config.*', 'apps/mobile/patches/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'patches/**') }}
+          path: apps/mobile/.repro/dd/Build/Products/Release-iphonesimulator/T3Code.app
+          key: ios-release-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', 'apps/mobile/app.config.*', 'apps/mobile/patches/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'patches/**') }}
+
+      - name: Make the before and after apps (only the embedded bundle differs)
+        run: bash scripts/repro/rel/make-apps.sh
+
+      - name: Run before and after
+        timeout-minutes: 40
+        run: bash scripts/repro/rel/scripted.sh
+
+      - name: Remove pairing tokens from the logs
+        if: always()
+        run: |
+          source scripts/repro/rel/lib.sh
+          sanitize
 
       - name: Upload films, screenshots, trees and logs
         if: always()

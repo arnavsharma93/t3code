@@ -50,10 +50,10 @@ if (!baseDir || !projectIdArg || !threadIdArg || !pagesDir) {
 }
 
 const PAGES = [
-  { file: "01-srcdoc.html", title: "1 srcdoc iframe in the page", height: 150 },
-  { file: "02-script-srcdoc.html", title: "2 script sets iframe.srcdoc", height: 150 },
-  { file: "03-blank.html", title: "3 script writes into about:blank (server sandbox)", height: 150 },
-  { file: "04-control.html", title: "4 control, no iframe", height: 100 },
+  { file: "01-srcdoc.html", title: "Page one", height: 150 },
+  { file: "02-script-srcdoc.html", title: "Page two", height: 150 },
+  { file: "03-blank.html", title: "Page three", height: 150 },
+  { file: "04-control.html", title: "Page four", height: 100 },
 ] as const;
 
 const dbPath = NodePath.join(baseDir, "userdata", "statev2.sqlite");
@@ -77,7 +77,7 @@ const program = Effect.gen(function* () {
 
   const thread = makeThread(threadId, at(0), {
     projectId: ProjectId.make(projectIdArg),
-    title: "Pages with iframes",
+    title: "Sample pages",
     branch: "main",
     modelSelection: TEST_MODEL_SELECTION,
   });
@@ -87,13 +87,13 @@ const program = Effect.gen(function* () {
   const userMessage = makeMessage(threadId, userMessageId, at(1), {
     role: "user",
     runId,
-    text: "Show the four test pages",
+    text: "Show me the four sample pages",
   });
   const answerId = MessageId.make(`${threadId}-answer`);
   const answer = makeMessage(threadId, answerId, at(10), {
     role: "assistant",
     runId,
-    text: "Those are the four pages.",
+    text: "Here are the four pages.",
   });
 
   const items = PAGES.map((page, index) => {
