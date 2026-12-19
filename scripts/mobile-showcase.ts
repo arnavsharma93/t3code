@@ -764,6 +764,8 @@ function startMetro(config: ShowcaseConfig): NodeChildProcess.ChildProcess {
       env: {
         ...MOBILE_BUILD_ENV,
         EXPO_PUBLIC_SHOWCASE: "1",
+        // The dev client drops a manifest request after 10 s; fingerprinting takes longer than that on a small runner.
+        ...(NodeProcess.env.T3_REPRO_HTML_THREAD === "1" ? { MOBILE_VERSION_POLICY: "appVersion" } : {}),
       },
     },
   );
@@ -1225,8 +1227,9 @@ async function captureIos(
     if (sceneIndex === 0) {
       // Repro runs on a small CI runner, where the first bundle load is slow: one long wait, no relaunch.
       const reproWaitMs = Number(NodeProcess.env.T3_REPRO_SCENE_TIMEOUT_MS ?? 0);
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const isLastAttempt = attempt === 1 || reproWaitMs > 0;
+      const attempts = reproWaitMs > 0 ? 3 : 2;
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const isLastAttempt = attempt === attempts - 1;
         try {
           // A fresh Expo build can spend over 30 s applying a bundled update; killing it returns to the launcher.
           await waitForScene(reproWaitMs > 0 ? reproWaitMs : 120_000);
@@ -1610,15 +1613,29 @@ async function main(): Promise<void> {
           "--show-error",
           "--max-time",
           "900",
-          "--output",
-          "/dev/null",
           "--write-out",
           "manifest warm: HTTP %{http_code} in %{time_total}s\\n",
           "--header",
           "expo-platform: ios",
           "--header",
           "accept: application/expo+json,application/json",
+          "--output",
+          NodePath.join(showcaseRootDir, "manifest.json"),
           `http://127.0.0.1:${showcaseConfig.metroPort}/`,
+        ]);
+        const manifest = JSON.parse(
+          await NodeFSP.readFile(NodePath.join(showcaseRootDir, "manifest.json"), "utf8"),
+        ) as { launchAsset: { url: string } };
+        await runCommand("curl", [
+          "--silent",
+          "--show-error",
+          "--max-time",
+          "900",
+          "--output",
+          "/dev/null",
+          "--write-out",
+          "launch bundle warm: HTTP %{http_code} in %{time_total}s\\n",
+          manifest.launchAsset.url,
         ]);
       }
     }

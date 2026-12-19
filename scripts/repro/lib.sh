@@ -22,7 +22,7 @@ start_state() {
   if [ -d "$APP_PATH" ]; then args+=(--skip-build); fi
   # Output goes to a file, not a pipe: Metro and the servers outlive this command and would hold a pipe open.
   local rc=0
-  T3_REPRO_HTML_THREAD=1 T3_REPRO_SCENE_TIMEOUT_MS=600000 pnpm screenshots:mobile "${args[@]}" >"$log" 2>&1 || rc=$?
+  T3_REPRO_HTML_THREAD=1 T3_REPRO_SCENE_TIMEOUT_MS=200000 pnpm screenshots:mobile "${args[@]}" >"$log" 2>&1 || rc=$?
   grep -v '[█▀▄]' "$log" | grep -iE 'error|did not render|Done\.|kept at|Bundled' | tail -20 || true
   echo "screenshots:mobile exit=$rc"
   if [ "$rc" -ne 0 ]; then

@@ -33,6 +33,11 @@ jobs:
           sw_vers; xcodebuild -version; sysctl -n hw.ncpu hw.memsize; df -h / | tail -1
           xcrun simctl list runtimes | tail -5
 
+      - name: Quiet the runner
+        run: |
+          sudo mdutil -a -i off || true
+          uptime
+
       - name: Run before and after
         timeout-minutes: 80
         run: bash scripts/repro/ios-scripted.sh
