@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Driven iPhone run, this Mac's side. Needs: git over ssh to the fork, gh logged in, python3.
-#   drive.sh start before|after   start a run (about 20 minutes until the first screen)
+#   drive.sh start before|after|both   start a run (both: the before app first, then, after you send done, the after app over it) (about 20 minutes until the first screen)
 #   drive.sh next                 wait for the next screen; prints what is on it and where its screenshot is
 #   drive.sh act '<json>'         do one action; then run next again
 #   drive.sh finish               stop and delete the run's branch
@@ -24,7 +24,7 @@ sync_branch() { # sync_branch <branch>
 cmd="${1:-}"; shift || true
 case "$cmd" in
 start)
-  state="${1:-}"; [ "$state" = before ] || [ "$state" = after ] || { say "usage: drive.sh start before|after"; exit 2; }
+  state="${1:-}"; [ "$state" = before ] || [ "$state" = after ] || [ "$state" = both ] || { say "usage: drive.sh start before|after|both"; exit 2; }
   need_repo
   git -C "$REPO" fetch -q origin "$BRANCH" && git -C "$REPO" checkout -q -B "$BRANCH" "origin/$BRANCH"
   printf 'state=%s\nnonce=%s\n' "$state" "$(date +%s)" >"$REPO/driven-start.txt"
@@ -55,6 +55,7 @@ next)
   [ -f "$REPO/drive-steps/$n/shot.png" ] || { say "timed out waiting for screen $n"; exit 1; }
   cp -f "$REPO/drive-steps/$n/shot.png" "$DIR/out/step-$n.png"
   [ -f "$REPO/drive-steps/$((n - 1))/result.txt" ] && say "last action: $(cat "$REPO/drive-steps/$((n - 1))/result.txt")"
+  [ -f "$REPO/drive-steps/$n/phase.txt" ] && say "app: $(cat "$REPO/drive-steps/$n/phase.txt")"
   say "screen $n: $DIR/out/step-$n.png"
   say "things on the screen (label at x,y in points):"
   python3 -I - "$REPO/drive-steps/$n/tree.json" <<'PY'

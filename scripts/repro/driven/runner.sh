@@ -6,7 +6,7 @@ cd "$(git rev-parse --show-toplevel)"
 source scripts/repro/rel/lib.sh
 mkdir -p "$REPRO_OUT"
 set +e
-STATE="$(sed -nE 's/^state=(before|after)$/\1/p' driven-start.txt | head -1)"
+STATE="$(sed -nE 's/^state=(before|after|both)$/\1/p' driven-start.txt | head -1)"
 [ -n "$STATE" ] || { log "driven-start.txt has no valid state"; exit 1; }
 BR="driven/$GITHUB_RUN_ID"
 git config user.name "repro bot"; git config user.email "repro-bot@users.noreply.github.com"
@@ -21,7 +21,8 @@ boot_device
 start_server || exit 1
 xcrun simctl spawn "$UDID" log stream --style compact --predicate 'process == "T3Code"' >"$REPRO_OUT/app-log.txt" 2>&1 &
 LOGPID=$!
-xcrun simctl install "$UDID" "$APPS/$STATE.app" || { log "install failed"; exit 1; }
+PHASES=("$STATE"); [ "$STATE" = both ] && PHASES=(before after)
+xcrun simctl install "$UDID" "$APPS/${PHASES[0]}.app" || { log "install failed"; exit 1; }
 xcrun simctl launch "$UDID" "$APP_ID" >"$REPRO_OUT/launch.txt" 2>&1
 wait_text "No environments connected" 180 || { log "home screen not seen"; exit 1; }
 pair_now
@@ -30,31 +31,43 @@ record_start "$REPRO_OUT/film.mp4"
 log "ready: $STATE, at the home screen, paired, thread in the list"
 
 START=$SECONDS
-for N in $(seq 1 25); do
-  [ $((SECONDS - START)) -lt 2400 ] || { log "40 minutes used"; break; }
-  d="drive-steps/$N"; mkdir -p "$d"
-  xcrun simctl io "$UDID" screenshot "$d/shot.png" >/dev/null 2>&1
-  tree >"$d/tree.json"
-  git add drive-steps; git commit -qm "step $N"; push
-  log "step $N published, waiting for actions/$N.json"
-  rm -f "$RUNNER_TEMP/action.json"; end=$((SECONDS + 300))
-  while [ $SECONDS -lt $end ]; do
-    git fetch -q origin "$BR" 2>/dev/null && git show "FETCH_HEAD:actions/$N.json" >"$RUNNER_TEMP/action.json" 2>/dev/null && [ -s "$RUNNER_TEMP/action.json" ] && break
-    rm -f "$RUNNER_TEMP/action.json"; sleep 5
+N=0
+for PHASE in "${PHASES[@]}"; do
+  if [ "$PHASE" != "${PHASES[0]}" ]; then
+    # second phase: the other build goes over the paired one (no uninstall), back to the home screen
+    xcrun simctl terminate "$UDID" "$APP_ID" >/dev/null 2>&1
+    xcrun simctl install "$UDID" "$APPS/$PHASE.app" && xcrun simctl launch "$UDID" "$APP_ID" >>"$REPRO_OUT/launch.txt" 2>&1
+    wait_text "Sample pages" 150 || { log "list not seen in phase $PHASE"; break; }
+    log "phase $PHASE ready"
+  fi
+  while [ "$N" -lt 25 ]; do
+    N=$((N + 1))
+    [ $((SECONDS - START)) -lt 2400 ] || { log "40 minutes used"; break 2; }
+    d="drive-steps/$N"; mkdir -p "$d"
+    echo "$PHASE" >"$d/phase.txt"
+    xcrun simctl io "$UDID" screenshot "$d/shot.png" >/dev/null 2>&1
+    tree >"$d/tree.json"
+    git add drive-steps; git commit -qm "step $N"; push
+    log "step $N ($PHASE) published, waiting for actions/$N.json"
+    rm -f "$RUNNER_TEMP/action.json"; end=$((SECONDS + 300))
+    while [ $SECONDS -lt $end ]; do
+      git fetch -q origin "$BR" 2>/dev/null && git show "FETCH_HEAD:actions/$N.json" >"$RUNNER_TEMP/action.json" 2>/dev/null && [ -s "$RUNNER_TEMP/action.json" ] && break
+      rm -f "$RUNNER_TEMP/action.json"; sleep 5
+    done
+    [ -s "$RUNNER_TEMP/action.json" ] || { log "no action within 5 minutes, ending"; break 2; }
+    cmd="$(python3 -I scripts/repro/driven/validate.py "$RUNNER_TEMP/action.json" "$d/tree.json" 2>"$RUNNER_TEMP/why.txt")"
+    if [ -z "$cmd" ]; then log "step $N refused: $(head -c 200 "$RUNNER_TEMP/why.txt")"; echo "refused: $(head -c 200 "$RUNNER_TEMP/why.txt")" >"$d/result.txt"; continue; fi
+    read -r verb a b c e <<<"$cmd"
+    for v in "$a" "$b" "$c" "$e"; do [ -z "$v" ] || [[ "$v" =~ ^[0-9]+$ ]] || { log "bad number, ending"; verb=done; }; done
+    log "step $N: $verb $a $b $c $e"
+    case "$verb" in
+      tap) axe_in tap -x "$a" -y "$b" >>"$REPRO_OUT/taps.log" 2>&1; echo "tap $a $b" >"$d/result.txt" ;;
+      swipe) axe_in swipe --start-x "$a" --start-y "$b" --end-x "$c" --end-y "$e" --duration 0.7 >>"$REPRO_OUT/taps.log" 2>&1; echo "swipe" >"$d/result.txt" ;;
+      wait) sleep "$a"; echo "waited $a" >"$d/result.txt" ;;
+      *) echo "done" >"$d/result.txt"; break ;;
+    esac
+    sleep 3
   done
-  [ -s "$RUNNER_TEMP/action.json" ] || { log "no action within 5 minutes, ending"; break; }
-  cmd="$(python3 -I scripts/repro/driven/validate.py "$RUNNER_TEMP/action.json" "$d/tree.json" 2>"$RUNNER_TEMP/why.txt")"
-  if [ -z "$cmd" ]; then log "step $N refused: $(head -c 200 "$RUNNER_TEMP/why.txt")"; echo "refused: $(head -c 200 "$RUNNER_TEMP/why.txt")" >"$d/result.txt"; continue; fi
-  read -r verb a b c e <<<"$cmd"
-  for v in "$a" "$b" "$c" "$e"; do [ -z "$v" ] || [[ "$v" =~ ^[0-9]+$ ]] || { log "bad number, ending"; verb=done; }; done
-  log "step $N: $verb $a $b $c $e"
-  case "$verb" in
-    tap) axe_in tap -x "$a" -y "$b" >>"$REPRO_OUT/taps.log" 2>&1; echo "tap $a $b" >"$d/result.txt" ;;
-    swipe) axe_in swipe --start-x "$a" --start-y "$b" --end-x "$c" --end-y "$e" --duration 0.7 >>"$REPRO_OUT/taps.log" 2>&1; echo "swipe" >"$d/result.txt" ;;
-    wait) sleep "$a"; echo "waited $a" >"$d/result.txt" ;;
-    *) echo "done" >"$d/result.txt"; break ;;
-  esac
-  sleep 3
 done
 record_stop
 touch drive-steps/finished

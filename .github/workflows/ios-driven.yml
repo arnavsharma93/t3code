@@ -41,9 +41,9 @@ jobs:
 
       - name: Make the app for the chosen state
         run: |
-          state="$(sed -nE 's/^state=(before|after)$/\1/p' driven-start.txt | head -1)"
+          state="$(sed -nE 's/^state=(before|after|both)$/\1/p' driven-start.txt | head -1)"
           test -n "$state"
-          STATES="$state" bash scripts/repro/rel/make-apps.sh
+          if [ "$state" = both ]; then bash scripts/repro/rel/make-apps.sh; else STATES="$state" bash scripts/repro/rel/make-apps.sh; fi
 
       - name: Drive
         timeout-minutes: 75
