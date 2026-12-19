@@ -75,12 +75,29 @@ pair_now() {
   enc="$(python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$url")"
   xcrun simctl openurl "$UDID" "t3code://connections/new?pairingUrl=${enc}&autoConnect=1"
   # iOS asks "Open in T3 Code?" for a custom scheme.
-  sleep 3
-  axe tap --label Open --element-type Button --wait-timeout 15 --udid "$UDID" >/dev/null 2>&1 \
-    || axe tap --label Open --wait-timeout 5 --udid "$UDID" >/dev/null 2>&1 \
-    || axe tap -x 293 -y 513 --udid "$UDID" >/dev/null 2>&1 || true
-  sleep 2
-  has_text "Open in" && axe tap -x 293 -y 513 --udid "$UDID" >/dev/null 2>&1
+  sleep 4
+  dismiss_open_prompt
+}
+
+# Taps "Open" on iOS's link prompt, trying one route after another, and logs what each one said.
+dismiss_open_prompt() {
+  local L="$REPRO_OUT/prompt-taps.log" n=0 cmd
+  mkdir -p "$REPRO_OUT"
+  local attempts=(
+    "axe tap --label Open --element-type Button --verbose"
+    "axe tap -x 293 -y 513 --tap-style simulator --verbose"
+    "axe tap -x 293 -y 513 --tap-style physical --verbose"
+    "axe tap --agent --label-regex ^Open\$ --verbose"
+    "axe tap -x 293 -y 513 --hold 0.2 --verbose"
+  )
+  for cmd in "${attempts[@]}"; do
+    has_text "Open in" || { log "prompt gone after $n attempts"; return 0; }
+    n=$((n + 1))
+    { echo "== attempt $n: $cmd"; $cmd --udid "$UDID"; echo "exit=$?"; } >>"$L" 2>&1
+    sleep 3
+    xcrun simctl io "$UDID" screenshot "$REPRO_OUT/prompt-after-attempt-$n.png" >/dev/null 2>&1 || true
+  done
+  has_text "Open in" && log "prompt still there after $n attempts" || log "prompt gone after $n attempts"
   return 0
 }
 
