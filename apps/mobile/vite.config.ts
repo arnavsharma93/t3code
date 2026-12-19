@@ -39,6 +39,7 @@ const reactTests = [
   "src/features/settings/SettingsScheduledTasksRouteScreen.test.tsx",
   "src/features/settings/components/BranchNamingSettings.test.tsx",
   "src/features/threads/ThreadMarkdownImage.test.tsx",
+  "src/features/threads/HtmlRenderWebView.test.tsx",
   "src/components/ui/FilePreviewSession.test.tsx",
   "src/features/threads/UsageLimitRecoveryCard.test.tsx",
   "src/features/threads/NewTaskDraftRouteScreen.test.tsx",
@@ -139,6 +140,8 @@ export default defineConfig({
           include: reactTests,
           // Native components mock React Native and render through react-dom in these tests.
           environment: "jsdom",
+          // HtmlRenderWebView.test.tsx runs the real load rule from this package, which requires the mocked react-native.
+          server: { deps: { inline: ["react-native-webview"] } },
           setupFiles: [
             "./src/i18n/testing.ts",
             "../../packages/shared/src/testing/providerEnv.ts",
