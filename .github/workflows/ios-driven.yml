@@ -41,7 +41,7 @@ jobs:
 
       - name: Make the app for the chosen state
         run: |
-          state="$(sed -n 's/^state=\(before\|after\)$/\1/p' driven-start.txt | head -1)"
+          state="$(sed -nE 's/^state=(before|after)$/\1/p' driven-start.txt | head -1)"
           test -n "$state"
           STATES="$state" bash scripts/repro/rel/make-apps.sh
 

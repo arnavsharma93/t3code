@@ -6,7 +6,7 @@ cd "$(git rev-parse --show-toplevel)"
 source scripts/repro/rel/lib.sh
 mkdir -p "$REPRO_OUT"
 set +e
-STATE="$(sed -n 's/^state=\(before\|after\)$/\1/p' driven-start.txt | head -1)"
+STATE="$(sed -nE 's/^state=(before|after)$/\1/p' driven-start.txt | head -1)"
 [ -n "$STATE" ] || { log "driven-start.txt has no valid state"; exit 1; }
 BR="driven/$GITHUB_RUN_ID"
 git config user.name "repro bot"; git config user.email "repro-bot@users.noreply.github.com"
