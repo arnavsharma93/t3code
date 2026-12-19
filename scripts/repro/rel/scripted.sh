@@ -25,13 +25,16 @@ for state in before after; do
   fi
   snap "$dir" 1 home
   record_start "$dir/film.mp4"
-  tap_text "Sample pages" || log "tap on the thread failed"
-  sleep 8
-  step=2; snap "$dir" $step thread-open
-  for dir_ in down down down up up up; do
-    [ "$dir_" = down ] && swipe_down || swipe_up
-    sleep 3; step=$((step + 1)); snap "$dir" $step "swipe-$dir_"
+  opened=0
+  for try in 1 2 3 4 5 6; do
+    tap_text "Sample pages" || log "tap on the thread failed (try $try)"
+    if wait_text "Open Page one" 6; then opened=1; log "thread open after try $try"; break; fi
   done
+  [ "$opened" = 1 ] || log "thread did not open"
+  sleep 6
+  snap "$dir" 2 thread-open
+  sleep 4
+  snap "$dir" 3 thread-still-open
   record_stop
   xcrun simctl terminate "$UDID" "$APP_ID" >/dev/null 2>&1
 done
