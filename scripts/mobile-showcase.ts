@@ -1588,8 +1588,11 @@ async function main(): Promise<void> {
 
   try {
     showcaseEnvironments.push(
-      ...(await startShowcaseEnvironments(showcaseRootDir, (server) =>
-        showcaseServers.push(server),
+      ...(await startShowcaseEnvironments(
+        showcaseRootDir,
+        (server) => showcaseServers.push(server),
+        // The small CI runner for the repro gets one server, not three.
+        NodeProcess.env.T3_REPRO_HTML_THREAD === "1" ? SHOWCASE_ENVIRONMENTS.slice(0, 1) : undefined,
       )),
     );
 
@@ -1600,6 +1603,24 @@ async function main(): Promise<void> {
         hasIos ? warmMetroBundle("ios", metroHost, showcaseConfig) : Promise.resolve(),
         hasAndroid ? warmMetroBundle("android", "127.0.0.1", showcaseConfig) : Promise.resolve(),
       ]);
+      if (NodeProcess.env.T3_REPRO_HTML_THREAD === "1" && hasIos) {
+        // The dev client gives up on the manifest after 10 s; make Metro build what it serves first.
+        await runCommand("curl", [
+          "--silent",
+          "--show-error",
+          "--max-time",
+          "900",
+          "--output",
+          "/dev/null",
+          "--write-out",
+          "manifest warm: HTTP %{http_code} in %{time_total}s\\n",
+          "--header",
+          "expo-platform: ios",
+          "--header",
+          "accept: application/expo+json,application/json",
+          `http://127.0.0.1:${showcaseConfig.metroPort}/`,
+        ]);
+      }
     }
 
     const iosAppPath = hasIos

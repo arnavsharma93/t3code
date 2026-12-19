@@ -66,5 +66,14 @@ collect_diagnostics() {
   axe describe-ui --udid "$udid" >"$dir/tree.json" 2>&1 || true
   xcrun simctl spawn "$udid" log show --last 15m --style compact \
     --predicate 'process == "T3Code" OR process == "ExpoDevelopmentClient"' >"$dir/app-log.txt" 2>&1 || true
+  metro_probe >"$dir/metro-probe.txt" 2>&1 || true
+  cat "$dir/metro-probe.txt"
   ls -la "$dir"
+}
+
+# How fast Metro answers the manifest request the dev client makes (it gives up after 10 s).
+metro_probe() {
+  curl -s -o /dev/null -m 60 -H 'expo-platform: ios' -H 'accept: application/expo+json,application/json' \
+    -w 'metro manifest: HTTP %{http_code} in %{time_total}s\n' http://127.0.0.1:8199/ || echo "metro manifest: no answer in 60s"
+  uptime; vm_stat | head -4; ps -axo pid,%cpu,%mem,rss,command | sort -k2 -nr | head -6 | cut -c1-140
 }
