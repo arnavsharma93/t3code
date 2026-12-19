@@ -1,0 +1,66 @@
+name: iOS inline iframe repro (driven)
+
+# Starts only when driven-start.txt changes on this branch. The job publishes screenshots and the accessibility
+# tree to its own branch driven/<run id> and reads actions (a fixed list of JSON) from there.
+on:
+  push:
+    branches: [repro/ios-inline-iframes]
+    paths: [driven-start.txt]
+
+permissions:
+  contents: read
+
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
+jobs:
+  driven:
+    name: Driven (macos-26)
+    runs-on: macos-26
+    timeout-minutes: 120
+    # The only job that may write: it pushes to driven/<run id> and nowhere else. The scripted film job
+    # (ios-repro.yml) stays read-only.
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup
+        id: setup
+        uses: ./.github/actions/ios-setup
+
+      - name: Native cache must be warm
+        run: |
+          if [ "${{ steps.setup.outputs.cache-hit }}" != "true" ]; then echo "no cached Release build; run the scripted workflow first"; exit 1; fi
+
+      - name: Make the app for the chosen state
+        run: |
+          state="$(sed -n 's/^state=\(before\|after\)$/\1/p' driven-start.txt | head -1)"
+          test -n "$state"
+          STATES="$state" bash scripts/repro/rel/make-apps.sh
+
+      - name: Drive
+        timeout-minutes: 75
+        run: bash scripts/repro/driven/runner.sh
+
+      - name: Remove pairing tokens from the logs
+        if: always()
+        run: |
+          source scripts/repro/rel/lib.sh
+          sanitize
+
+      - name: Upload film and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repro-driven
+          path: |
+            repro-out/
+          if-no-files-found: warn
+          retention-days: 7

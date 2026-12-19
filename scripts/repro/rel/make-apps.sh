@@ -6,7 +6,7 @@ source scripts/repro/rel/lib.sh
 mkdir -p "$REPRO_OUT/bundles" "$APPS"
 [ -d "$APP_DIR" ] || { echo "no native build at $APP_DIR"; exit 1; }
 git checkout -q -- apps/mobile/src
-for state in before after; do
+for state in ${STATES:-before after}; do
   [ "$state" = after ] && git apply scripts/repro/fix.patch
   scripts/repro/rel/bundle.sh "$REPRO_OUT/bundles/$state" >"$REPRO_OUT/bundles/$state.log" 2>&1 || { tail -30 "$REPRO_OUT/bundles/$state.log"; exit 1; }
   git checkout -q -- apps/mobile/src

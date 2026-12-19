@@ -3,6 +3,7 @@ name: iOS inline iframe repro
 on:
   push:
     branches: [repro/ios-inline-iframes]
+    paths-ignore: [driven-start.txt]
 
 permissions:
   contents: read
