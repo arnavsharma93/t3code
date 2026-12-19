@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source scripts/repro/lib.sh
-axe --help >"$REPRO_OUT-axe-help.txt" 2>&1 || true
+mkdir -p "$REPRO_OUT"; axe --help >"$REPRO_OUT/axe-help.txt" 2>&1 || true; axe swipe --help >>"$REPRO_OUT/axe-help.txt" 2>&1 || true
 
 for state in before after; do
   start_state "$state"

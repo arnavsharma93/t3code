@@ -1223,11 +1223,13 @@ async function captureIos(
         : ready;
     };
     if (sceneIndex === 0) {
+      // Repro runs on a small CI runner, where the first bundle load is slow: one long wait, no relaunch.
+      const reproWaitMs = Number(NodeProcess.env.T3_REPRO_SCENE_TIMEOUT_MS ?? 0);
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const isLastAttempt = attempt === 1;
+        const isLastAttempt = attempt === 1 || reproWaitMs > 0;
         try {
           // A fresh Expo build can spend over 30 s applying a bundled update; killing it returns to the launcher.
-          await waitForScene(120_000);
+          await waitForScene(reproWaitMs > 0 ? reproWaitMs : 120_000);
           break;
         } catch (error) {
           if (isLastAttempt) throw error;

@@ -34,6 +34,7 @@ jobs:
           xcrun simctl list runtimes | tail -5
 
       - name: Run before and after
+        timeout-minutes: 80
         run: bash scripts/repro/ios-scripted.sh
 
       - name: Save native build cache
@@ -51,6 +52,5 @@ jobs:
           name: repro-scripted
           path: |
             repro-out/
-            repro-out-axe-help.txt
           if-no-files-found: warn
           retention-days: 7

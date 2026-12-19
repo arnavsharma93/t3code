@@ -20,7 +20,15 @@ start_state() {
   git diff --stat -- apps/mobile/src | tee "$REPRO_OUT/$state/js-diff.txt"
   local args=(--platform ios --device iphone-6.9 --scene thread --appearance dark --theme t3-code --keep-running)
   if [ -d "$APP_PATH" ]; then args+=(--skip-build); fi
-  T3_REPRO_HTML_THREAD=1 pnpm screenshots:mobile "${args[@]}" 2>&1 | tee "$log"
+  # Output goes to a file, not a pipe: Metro and the servers outlive this command and would hold a pipe open.
+  local rc=0
+  T3_REPRO_HTML_THREAD=1 T3_REPRO_SCENE_TIMEOUT_MS=600000 pnpm screenshots:mobile "${args[@]}" >"$log" 2>&1 || rc=$?
+  grep -v '[█▀▄]' "$log" | grep -iE 'error|did not render|Done\.|kept at|Bundled' | tail -20 || true
+  echo "screenshots:mobile exit=$rc"
+  if [ "$rc" -ne 0 ]; then
+    collect_diagnostics "$state"
+    exit "$rc"
+  fi
   UDID="$(booted_udid)"
   local kept
   kept="$(grep -m1 'Showcase environments kept at' "$log")"
@@ -45,4 +53,18 @@ snap() { # snap <state> <step>
   local state="$1" step="$2"
   xcrun simctl io "$UDID" screenshot "$REPRO_OUT/$state/shots/step-$step.png" >/dev/null 2>&1
   axe describe-ui --udid "$UDID" >"$REPRO_OUT/$state/trees/step-$step.json" 2>"$REPRO_OUT/$state/trees/step-$step.err" || true
+}
+
+# What the simulator shows and logs when the app never reaches the thread.
+collect_diagnostics() {
+  local state="$1" dir="$REPRO_OUT/$state/diagnostics"
+  mkdir -p "$dir"
+  local udid
+  udid="$(booted_udid 2>/dev/null || true)"
+  [ -n "$udid" ] || return 0
+  xcrun simctl io "$udid" screenshot "$dir/screen.png" >/dev/null 2>&1 || true
+  axe describe-ui --udid "$udid" >"$dir/tree.json" 2>&1 || true
+  xcrun simctl spawn "$udid" log show --last 15m --style compact \
+    --predicate 'process == "T3Code" OR process == "ExpoDevelopmentClient"' >"$dir/app-log.txt" 2>&1 || true
+  ls -la "$dir"
 }
