@@ -43,7 +43,57 @@ wait_text() { # wait_text <text> <seconds>
   while [ $SECONDS -lt $end ]; do has_text "$1" && return 0; sleep 3; done
   return 1
 }
-tap_label() { axe tap --label-contains "$1" --wait-timeout "${2:-20}" --udid "$UDID" >/dev/null 2>&1; }
+# AXe refuses input when the display has not redrawn for a second (slow runner, idle screen). While it
+# works, flip the status bar's battery level so the display keeps producing frames.
+jitter_start() {
+  ( while :; do
+      xcrun simctl status_bar "$UDID" override --batteryLevel 99 >/dev/null 2>&1
+      xcrun simctl status_bar "$UDID" override --batteryLevel 100 >/dev/null 2>&1
+    done ) &
+  JIT=$!
+}
+jitter_stop() {
+  kill "$JIT" 2>/dev/null; wait "$JIT" 2>/dev/null
+  xcrun simctl status_bar "$UDID" override --batteryLevel 100 >/dev/null 2>&1
+}
+axe_in() { # axe_in <axe args>: one input with the jitter running; prints axe's output
+  local rc
+  jitter_start; sleep 0.6
+  axe "$@" --udid "$UDID"; rc=$?
+  jitter_stop
+  return $rc
+}
+# Centre point (in points) of the first element whose label contains the text; exact=1 wants the whole label.
+find_point() { # find_point <text> [exact]
+  tree | python3 -I -c '
+import json,sys
+text, exact = sys.argv[1], len(sys.argv) > 2
+def walk(n):
+    if isinstance(n, list):
+        for x in n:
+            r = walk(x)
+            if r: return r
+    elif isinstance(n, dict):
+        label = n.get("AXLabel") or ""
+        f = n.get("frame")
+        if f and f.get("width") and ((label == text) if exact else (text in label)):
+            return "%d %d" % (f["x"] + f["width"] / 2, f["y"] + f["height"] / 2)
+        for v in n.values():
+            if isinstance(v, (list, dict)):
+                r = walk(v)
+                if r: return r
+try:
+    print(walk(json.load(sys.stdin)) or "")
+except Exception:
+    print("")
+' "$@"
+}
+tap_text() { # tap_text <text> [exact]: find the label on screen and tap its centre
+  local pt; pt="$(find_point "$@")"
+  [ -n "$pt" ] || { log "no element with label '$1'"; return 1; }
+  set -- $pt
+  axe_in tap -x "$1" -y "$2" >>"$REPRO_OUT/taps.log" 2>&1
+}
 
 # snap <dir> <step> <note>: screenshot and accessibility tree.
 snap() {
@@ -84,16 +134,15 @@ dismiss_open_prompt() {
   local L="$REPRO_OUT/prompt-taps.log" n=0 cmd
   mkdir -p "$REPRO_OUT"
   local attempts=(
-    "axe tap --label Open --element-type Button --verbose"
-    "axe tap -x 293 -y 513 --tap-style simulator --verbose"
-    "axe tap -x 293 -y 513 --tap-style physical --verbose"
-    "axe tap --agent --label-regex ^Open\$ --verbose"
-    "axe tap -x 293 -y 513 --hold 0.2 --verbose"
+    "tap_text Open exact"
+    "axe_in tap -x 294 -y 515"
+    "axe_in tap -x 294 -y 515 --tap-style simulator"
+    "axe_in tap --label Open --element-type Button"
   )
   for cmd in "${attempts[@]}"; do
     has_text "Open in" || { log "prompt gone after $n attempts"; return 0; }
     n=$((n + 1))
-    { echo "== attempt $n: $cmd"; $cmd --udid "$UDID"; echo "exit=$?"; } >>"$L" 2>&1
+    { echo "== attempt $n: $cmd"; $cmd; echo "exit=$?"; } >>"$L" 2>&1
     sleep 3
     xcrun simctl io "$UDID" screenshot "$REPRO_OUT/prompt-after-attempt-$n.png" >/dev/null 2>&1 || true
   done
@@ -110,5 +159,5 @@ sanitize() {
 record_start() { xcrun simctl io "$UDID" recordVideo --codec h264 --force "$1" >"$1.log" 2>&1 & REC=$!; sleep 3; }
 record_stop() { kill -INT "$REC" 2>/dev/null || true; wait "$REC" 2>/dev/null || true; }
 
-swipe_down() { axe swipe --start-x 220 --start-y 300 --end-x 220 --end-y 750 --duration 0.7 --udid "$UDID" >/dev/null 2>&1 || true; }  # finger down: earlier messages
-swipe_up()   { axe swipe --start-x 220 --start-y 750 --end-x 220 --end-y 300 --duration 0.7 --udid "$UDID" >/dev/null 2>&1 || true; }
+swipe_down() { axe_in swipe --start-x 220 --start-y 300 --end-x 220 --end-y 750 --duration 0.7 >>"$REPRO_OUT/taps.log" 2>&1 || true; }  # finger down: earlier messages
+swipe_up()   { axe_in swipe --start-x 220 --start-y 750 --end-x 220 --end-y 300 --duration 0.7 >>"$REPRO_OUT/taps.log" 2>&1 || true; }

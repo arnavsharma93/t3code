@@ -25,7 +25,7 @@ for state in before after; do
   fi
   snap "$dir" 1 home
   record_start "$dir/film.mp4"
-  tap_label "Sample pages" 20 || log "tap on the thread failed"
+  tap_text "Sample pages" || log "tap on the thread failed"
   sleep 8
   step=2; snap "$dir" $step thread-open
   for dir_ in down down down up up up; do
