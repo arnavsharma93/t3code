@@ -1591,11 +1591,8 @@ async function main(): Promise<void> {
 
   try {
     showcaseEnvironments.push(
-      ...(await startShowcaseEnvironments(
-        showcaseRootDir,
-        (server) => showcaseServers.push(server),
-        // The small CI runner for the repro gets one server, not three.
-        NodeProcess.env.T3_REPRO_HTML_THREAD === "1" ? SHOWCASE_ENVIRONMENTS.slice(0, 1) : undefined,
+      ...(await startShowcaseEnvironments(showcaseRootDir, (server) =>
+        showcaseServers.push(server),
       )),
     );
 

@@ -32,10 +32,9 @@ start_state() {
   UDID="$(booted_udid)"
   local kept
   kept="$(grep -m1 'Showcase environments kept at' "$log")"
-  SERVER_PORT="$(printf '%s' "$kept" | sed -E 's/.*\(([^:]+):([0-9]+)\).*/\2/')"
-  local label
-  label="$(printf '%s' "$kept" | sed -E 's/.*\(([^:]+):([0-9]+)\).*/\1/')"
-  SERVER_BASE="$(printf '%s' "$kept" | sed -E 's/.*kept at ([^ ]+) .*/\1/')/environments/$label"
+  # The first server, "Moonbase Terminal", holds the seeded thread; its folder is named by id.
+  SERVER_PORT="$(printf '%s' "$kept" | sed -E 's/.*Moonbase Terminal:([0-9]+).*/\1/')"
+  SERVER_BASE="$(printf '%s' "$kept" | sed -E 's/.*kept at ([^ ]+) .*/\1/')/environments/moonbase-terminal"
   echo "state=$state udid=$UDID server_port=$SERVER_PORT server_base=$SERVER_BASE"
   node scripts/repro/csp-check.ts "$SERVER_BASE" "$SERVER_PORT" | tee "$REPRO_OUT/$state/csp.txt"
 }
