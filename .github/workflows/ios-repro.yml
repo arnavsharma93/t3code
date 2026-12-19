@@ -1,0 +1,56 @@
+name: iOS inline iframe repro
+
+on:
+  push:
+    branches: [repro/ios-inline-iframes]
+
+permissions:
+  contents: read
+
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
+jobs:
+  scripted:
+    name: Scripted before and after (macos-26)
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup
+        id: setup
+        uses: ./.github/actions/ios-setup
+
+      - name: Runner details
+        run: |
+          sw_vers; xcodebuild -version; sysctl -n hw.ncpu hw.memsize; df -h / | tail -1
+          xcrun simctl list runtimes | tail -5
+
+      - name: Run before and after
+        run: bash scripts/repro/ios-scripted.sh
+
+      - name: Save native build cache
+        if: always() && steps.setup.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/mobile/.showcase/ios-derived-data/Build/Products/Debug-iphonesimulator/T3Code.app
+          key: ios-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', 'apps/mobile/app.config.*', 'apps/mobile/patches/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'patches/**') }}
+
+      - name: Upload films, screenshots, trees and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repro-scripted
+          path: |
+            repro-out/
+            repro-out-axe-help.txt
+          if-no-files-found: warn
+          retention-days: 7

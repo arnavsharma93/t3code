@@ -2,6 +2,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
+import * as NodeProcess from "node:process";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 
@@ -542,7 +543,12 @@ export async function seedShowcaseEnvironment(input: {
   );
   const projects = SHOWCASE_PROJECTS.filter((project) => selectedProjectIds.has(project.id));
   if (projects.length === 0) throw new Error("At least one showcase project must be selected.");
-  const threads = SHOWCASE_THREADS.filter((thread) => selectedProjectIds.has(thread.projectId));
+  const threads = SHOWCASE_THREADS.filter(
+    (thread) =>
+      selectedProjectIds.has(thread.projectId) &&
+      // Repro only: the html_render thread takes this id instead.
+      !(NodeProcess.env.T3_REPRO_HTML_THREAD === "1" && thread.id === SHOWCASE_THREAD_ID),
+  );
   const workspaceBase = NodePath.join(input.baseDir, "workspace");
   const workspaceRoots = new Map(
     projects.map(

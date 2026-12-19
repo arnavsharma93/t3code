@@ -687,6 +687,20 @@ export async function startShowcaseEnvironments(
     await seedShowcaseEnvironment({ baseDir, projectIds: environment.projectIds });
     // Legacy fixture threads are imported into V2 during server startup.
     await stopProcess(server);
+    if (NodeProcess.env.T3_REPRO_HTML_THREAD === "1" && projectId === "t3code") {
+      // Repro only: the thread of html_render pages replaces the fixture thread.
+      await runCommand(
+        "node",
+        [
+          "apps/server/repro/seedHtmlThread.ts",
+          baseDir,
+          projectId,
+          "remote-command-center",
+          "scripts/repro/pages",
+        ],
+        { cwd: REPO_ROOT },
+      );
+    }
     const seededServer = startShowcaseServer(
       baseDir,
       workspaceRoot,

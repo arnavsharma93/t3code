@@ -1,0 +1,6 @@
+<!doctype html><html><body>
+<p>outer text</p>
+<iframe id="f" style="width:100%;height:80px"></iframe>
+<script>window.onerror=function(m){document.body.appendChild(document.createTextNode('ERR '+m))};</script>
+<script>var d=document.getElementById('f').contentDocument;d.open();d.write('<b>written into about:blank</b>');d.close();</script>
+</body></html>

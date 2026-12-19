@@ -1,0 +1,42 @@
+name: iOS repro setup
+description: Install JS dependencies and tools, and restore the cached native simulator build.
+outputs:
+  cache-hit:
+    description: Whether the native build came from the cache.
+    value: ${{ steps.native-cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Setup Vite+
+      uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+      with:
+        node-version-file: package.json
+        cache: true
+        run-install: |
+          args:
+            - --filter=@t3tools/mobile...
+            - --filter=@t3tools/scripts...
+            - --filter=t3...
+
+    - name: Expose pnpm
+      shell: bash
+      run: |
+        pnpm_version="$(node --print "require('./package.json').packageManager.split('@').pop()")"
+        vp_pnpm_bin="$HOME/.vite-plus/package_manager/pnpm/$pnpm_version/pnpm/bin"
+        echo "$vp_pnpm_bin" >> "$GITHUB_PATH"
+        "$vp_pnpm_bin/pnpm" --version
+
+    - name: Install AXe
+      shell: bash
+      run: |
+        brew tap cameroncooke/axe
+        if brew commands | grep -qx trust; then brew trust --formula cameroncooke/axe/axe; fi
+        brew install cameroncooke/axe/axe
+        axe --version
+
+    - name: Restore native build cache
+      id: native-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: apps/mobile/.showcase/ios-derived-data/Build/Products/Debug-iphonesimulator/T3Code.app
+        key: ios-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', 'apps/mobile/app.config.*', 'apps/mobile/patches/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'patches/**') }}
