@@ -1,0 +1,50 @@
+# Builds the Nitro app for the iOS Simulator on a GitHub runner that has Xcode 27,
+# to check our pull requests on a Mac with an older Xcode. Lives on this branch only.
+name: Nitro simulator build
+on:
+  push:
+    branches: [tools/nitro-simulator-build]
+permissions:
+  contents: read
+concurrency:
+  group: nitro-simulator-build
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+      T3_NATIVE_CLIENT_CACHE: "off"
+      T3_NATIVE_CLIENT_VERBOSE: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Select Xcode 27.1
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+          xcodebuild -version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile-nitro... --filter=@t3tools/scripts...
+          save-pnpm-store: "false"
+      - name: Build
+        shell: bash
+        run: |
+          node scripts/mobile-native-client.ts ensure ios --prepare --app nitro | tee "$RUNNER_TEMP/build.log"
+          tail -n 1 "$RUNNER_TEMP/build.log" > "$RUNNER_TEMP/build.json"
+          cat "$RUNNER_TEMP/build.json"
+      - name: Pack
+        shell: bash
+        run: |
+          app="$(find "$HOME/.cache/t3code/native-clients" -name ReactNitro.app -type d -prune | head -1)"
+          test -n "$app"
+          tar -czf "$RUNNER_TEMP/ReactNitro.app.tar.gz" -C "$(dirname "$app")" ReactNitro.app
+          ls -la "$RUNNER_TEMP/ReactNitro.app.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nitro-simulator-app
+          path: |
+            ${{ runner.temp }}/ReactNitro.app.tar.gz
+            ${{ runner.temp }}/build.json
+          retention-days: 30
